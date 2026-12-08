@@ -6,10 +6,11 @@ APP="$ROOT/dist/Mi Reforma.app"
 rm -rf "$ROOT/dist"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp packaging/Info.plist "$APP/Contents/Info.plist"
-cp web/mi_reforma.html "$APP/Contents/Resources/mi_reforma.html"
+node --test tests/*.test.cjs
+cp web/mi_reforma.html web/planning.js web/planning-ui.js "$APP/Contents/Resources/"
 echo "Compilando Mi Reforma (ARM64)"
 xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library -O -target arm64-apple-macosx13.0 \
-    src/ReformaApp.swift -framework Cocoa -framework WebKit \
+    src/ReformaApp.swift src/ReformaStore.swift -framework Cocoa -framework WebKit \
     -o "$APP/Contents/MacOS/MiReforma"
 chmod +x "$APP/Contents/MacOS/MiReforma"
 plutil -lint "$APP/Contents/Info.plist"

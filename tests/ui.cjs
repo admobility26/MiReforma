@@ -1,0 +1,59 @@
+/* Browser integration with an in-memory native bridge; never reads user records. */
+const { chromium, webkit }=require('playwright');
+const assert=require('node:assert/strict');const path=require('node:path');const fs=require('node:fs');
+(async()=>{
+ for(const [engine,browserType] of [['chromium',chromium],['webkit',webkit]]){
+ const browser=await browserType.launch({headless:true});try{
+ const page=await browser.newPage({viewport:{width:1280,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ let saved=JSON.stringify({app:'mi-reforma-chrome',schema:1,initialCents:2500000,adjustments:[],categories:['Electricidad','Pintura','Decoración'],expenses:[{id:'legacy',date:'2026-10-01',category:'Electricidad',concept:'Instalación existente',amountCents:500000,paidCents:200000,attachments:[{name:'legacy.pdf',original:'Original.pdf'}]}]});
+ let rejectSave=false,uploads=[],opened=[];
+ await page.exposeFunction('nativeBridge',async msg=>{
+ if(msg.op==='lastFolder'||msg.op==='chooseFolder')return {name:'Prueba aislada'};
+ if(msg.op==='loadData')return saved;
+ if(msg.op==='saveData'){if(rejectSave){rejectSave=false;throw Error('Fallo de disco simulado')}saved=msg.content;return true}
+ if(msg.op==='beginTicket')uploads.push(msg.name);
+ if(msg.op==='openTicket')opened.push(msg.name);
+ if(msg.op==='removeTicket')uploads=uploads.filter(n=>n!==msg.name);
+ return true;
+ });
+ await page.addInitScript(()=>{window.webkit={messageHandlers:{reforma:{postMessage:msg=>window.nativeBridge(msg)}}}});
+ await page.goto('file://'+path.resolve('web/mi_reforma.html'));
+ await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));
+ assert.equal(JSON.parse(saved).schema,1,'merely opening does not rewrite legacy file');
+ await page.click('[data-tab="planning"]');await page.click('#addPlan');
+ await page.fill('#planName','Pintar vivienda');await page.selectOption('#planCat','Pintura');await page.fill('#planEstimate','1000');await page.fill('#planQuote','1200');await page.fill('#planMonth','2027-01');
+ await page.setInputFiles('#planFiles',{name:'oferta.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test fixture')});
+ await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
+ let d=JSON.parse(saved);assert.equal(d.schema,2);assert.equal(d.expenses[0].paidCents,200000);assert.equal(d.expenses[0].attachments[0].name,'legacy.pdf');assert.equal(d.plans.length,1);assert.equal(uploads.length,1);
+ await page.click('[data-plan-ticket]');assert.equal(opened[0],uploads[0]);
+ await page.click('[data-simulate]');assert.match(await page.textContent('#simulationResult'),/6200|6\.200/);await page.click('#acceptQuote');await page.waitForFunction(()=>!document.querySelector('#simulationDialog').open);
+ d=JSON.parse(saved);assert.equal(d.expenses.length,2);const id=d.plans[0].expenseId;assert.ok(id);assert.equal(d.expenses[1].amountCents,120000);
+ await page.click('[data-tab="expenses"]');await page.click(`[data-pay="${id}"]`);await page.fill('#paymentDate','2026-12-10');await page.fill('#paymentAmount','400');await page.click('#paymentForm button.primary');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('400'));
+ d=JSON.parse(saved);assert.equal(d.expenses[1].paidCents,40000);assert.equal(d.expenses[1].amountCents,120000);
+ // Rejected save must roll back both UI and the stored balance, then permit retry.
+ rejectSave=true;await page.fill('#paymentAmount','100');await page.click('#paymentForm button.primary');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Fallo de disco'));
+ assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);
+ await page.click('#paymentForm button.primary');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('500'));assert.equal(JSON.parse(saved).expenses[1].paidCents,50000);
+ await page.click('[data-close="paymentsDialog"]');await page.click('[data-tab="advisor"]');await page.fill('#reserveAmount','1500');await page.selectOption('#inventoryComplete','true');await page.click('#planningSettingsForm button');await page.waitForFunction(()=>document.querySelector('#verdict').textContent==='Encaja con reserva');
+ assert.equal(JSON.parse(saved).planningSettings.reserveCents,150000);assert.match(await page.textContent('#monthlyRows'),/2027-01/);
+ // Rename must update both legacy expenses and planned categories.
+ await page.click('[data-tab="categories"]');await page.click('[data-rename="Pintura"]');await page.fill('#categoryName','Pintura y acabados');await page.click('#categoryForm button.primary');await page.waitForFunction(()=>!document.querySelector('#categoryDialog').open);d=JSON.parse(saved);assert.equal(d.plans[0].category,'Pintura y acabados');assert.equal(d.expenses[1].category,'Pintura y acabados');
+ // Link a new plan to an existing expense instead of creating another charge.
+ await page.click('[data-tab="planning"]');await page.click('#addPlan');await page.fill('#planName','Electricidad ya registrada');await page.fill('#planEstimate','5000');await page.selectOption('#planExistingExpense','legacy');await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);assert.equal(JSON.parse(saved).expenses.length,2);
+ // Failed attachment save removes only the newly uploaded file and preserves the dialog.
+ await page.click('#addPlan');await page.fill('#planName','Oferta que no se pudo guardar');await page.fill('#planEstimate','100');
+ await page.setInputFiles('#planFiles',{name:'fallo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test fixture')});
+ const countBefore=JSON.parse(saved).plans.length;rejectSave=true;await page.click('#savePlan');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Fallo de disco'));
+ assert.equal(JSON.parse(saved).plans.length,countBefore);assert.equal(uploads.length,1);await page.click('[data-close="planDialog"]');
+ // Correction can be retried after rollback, without closing the payment dialog.
+ await page.click('[data-tab="expenses"]');await page.click(`[data-pay="${id}"]`);rejectSave=true;await page.click('[data-remove-payment="1"]');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Fallo de disco'));
+ await page.click('[data-remove-payment="1"]');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('400'));assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);await page.click('[data-close="paymentsDialog"]');
+ // Reload from saved v2 must preserve balances, links and attachment references.
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));await page.click('[data-tab="advisor"]');assert.match(await page.textContent('#forecastCards'),/6200|6\.200/);
+ if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-asesor.png'),fullPage:true});}
+ // The native minimum width must not cause horizontal page overflow.
+ await page.setViewportSize({width:760,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+ assert.deepEqual(errors,[]);console.log(engine+': migration, PDF, quote acceptance, partial payments, failed save/retry, settings, category rename, existing expense link, reload, layout OK');
+ }finally{await browser.close()}
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});

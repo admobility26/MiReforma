@@ -1,11 +1,69 @@
-# Mi Reforma
+# Mi Reforma · Urduliz
 
-Aplicación local para registrar gastos de una reforma y sus tickets en macOS Apple Silicon.
+Aplicación **personal y local** para controlar el presupuesto de la reforma de una vivienda. Se mantiene la app macOS original, su identificador `com.admobility26.mireforma`, su diseño verde y su carpeta de datos. No hay servidor, cuentas nuevas ni claves de IA.
 
-El presupuesto es único para toda la reforma; las categorías solo clasifican. Los datos se guardan en la carpeta elegida por el usuario, nunca en GitHub.
+## Instalar la actualización
 
-## Instalador
+El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.1.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
 
-El flujo de GitHub Actions crea `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). No utiliza `upload-artifact`: el DMG no ocupa almacenamiento de artifacts de GitHub Actions. Los registros de ejecución y minutos de compilación siguen contando según el plan.
+La firma es ad hoc, como en la versión anterior; no hay notarización de Apple. macOS puede pedir abrir desde Ajustes > Privacidad y seguridad > Abrir igualmente. No se utilizan artifacts de Actions.
 
-La app se firma de forma local (ad hoc), sin notarización de Apple. macOS puede pedir abrirla desde Ajustes > Privacidad y seguridad > Abrir igualmente.
+## Planificación y asesor
+
+- **Planificación**: compras y trabajos por categoría y prioridad alta, media u opcional; estimación, oferta pendiente, proveedor, enlace, notas, mes previsto y adjuntos PDF/imagen de hasta 40 MB por archivo. Las partidas se pueden editar y aplazar.
+- **Simular**: muestra cuánto cambia el coste final y el margen si aceptas una oferta. El simulador no guarda hasta pulsar Aceptar y confirmar. La oferta sustituye la estimación de la misma partida.
+- **Aceptar**: crea un único gasto y guarda su vínculo con la partida. Si el gasto ya existía, elígelo en «Gasto ya registrado» al editar la partida: no se crea ni suma otro gasto.
+- **Pagos**: permite registrar pagos parciales fechados y corregirlos. Un pago reduce la deuda pendiente; no aumenta el coste de la reforma. El formulario antiguo de gastos sigue disponible y los nuevos pagos introducidos allí se fechan hoy. Para otra fecha, usa Pagos.
+- **Asesor y previsión**: coste final, reserva configurable en euros, margen, escenarios optimista/realista/pesimista, recomendaciones concretas y desglose mensual. Confirma que has introducido todos los pendientes. Las partidas de importe cero o trabajos necesarios aplazados impiden mostrar una previsión completa.
+
+### Reglas que se pueden comprobar
+
+Todos los cálculos se hacen en céntimos enteros; los escenarios redondean cada partida al céntimo.
+
+```
+Presupuesto = inicial + ampliaciones − retiradas
+Comprometido = total de gastos registrados (incluye la parte ya pagada)
+Coste final realista = comprometido + estimaciones activas sin gasto vinculado
+Pendiente de desembolsar = comprometido − pagado + estimaciones activas
+Margen = presupuesto − coste final
+Margen tras reserva = margen − reserva
+```
+
+Una oferta pendiente se guarda separadamente y **no se suma ni sustituye la estimación hasta aceptarla**. Los escenarios aplican los porcentajes configurados únicamente a las estimaciones sin contratar; los compromisos permanecen fijos. La reserva no es un gasto ni se añade dos veces. Aplazar excluye una partida del coste previsto; aplazar una partida alta/media deja la previsión incompleta.
+
+La previsión mensual asigna el saldo pendiente al mes de liquidación indicado. No divide automáticamente un contrato en futuras cuotas ni comprueba liquidez bancaria. Lo que no tiene mes aparece en «Sin programar». Los pagos antiguos solo guardaban un total, así que se conservan como «Sin fecha de pago», sin inventar fechas.
+
+El asesor usa reglas deterministas: presupuesto no definido → falta presupuesto; margen tras reserva negativo → no encaja; inventario incompleto → previsión incompleta; escenario pesimista negativo → ajustado; resto → encaja con reserva. Recomienda revisar partidas opcionales y programar importes sin mes. Depende de los datos introducidos; no estima trabajos omitidos.
+
+### ContaPlusPro revisado
+
+Referencia: [`admobility26/contaplusPro`, `src/lib/finance.ts`, `buildAdvice`](https://github.com/admobility26/contaplusPro/blob/b63a773c64b523ee7be488d9c73a1dc618788174/src/lib/finance.ts). Se adapta su enfoque de viabilidad explicada, escenario de estrés y gastos opcionales. Sus reglas sobre ingresos, deuda y cuentas bancarias no se trasladan a la reforma. El asesor disponible no usa un modelo de IA ni contiene un servicio de IA reutilizable: MiReforma sigue funcionando íntegramente sin conexión, sin claves ni envío de datos.
+
+## Datos y recuperación
+
+Se utiliza el mismo `registro_reforma.json` y `tickets/`. Al abrir un registro v1 se convierte **en memoria** al formato v2 conservando gastos, importes, categorías, tickets y campos desconocidos. Abrir la app no reescribe el archivo. En el siguiente guardado se crea una copia exacta del archivo anterior en `copias/` antes de escribir de forma atómica. Si falla la copia, no se sobrescribe el registro. También se rechazan formatos futuros, importes incoherentes y cambios externos desde la última lectura.
+
+Se guarda una copia antes de cada sobrescritura, sin borrado automático. Quitar adjuntos o borrar gastos no borra los tickets físicos existentes. Si falla un guardado con adjuntos nuevos, solo se limpian esos nuevos archivos.
+
+La versión 1.0.1 no puede abrir el formato v2. Para volver a ella: cierra la app, conserva aparte el registro actual y restaura la copia v1 de `copias/` como `registro_reforma.json`; deja `tickets/` en su sitio. Los cambios posteriores a esa copia no estarán en el registro restaurado. La actualización no modifica por sí sola el registro real del usuario ni instala otra aplicación independiente.
+
+## Verificación reproducible
+
+Sin dependencias para cálculos y compilación nativa:
+
+```sh
+npm test
+swiftc src/ReformaStore.swift tests/StoreTests.swift -o /tmp/reforma-store-tests
+/tmp/reforma-store-tests
+npm run build
+```
+
+Pruebas de interfaz en Chromium y WebKit, con datos ficticios y un puente nativo en memoria:
+
+```sh
+npm install
+npx playwright install chromium webkit
+npm run test:ui
+```
+
+Cubren migración, adjunto PDF, aceptación, pagos parciales, fallo de guardado y reintento, configuración, renombrado de categoría, vínculo con gasto previo, recarga y ancho mínimo. Los tests nativos verifican copia exacta de v1, escritura v2 y rechazo de escritura obsoleta/incorrecta. No abren registros personales.
