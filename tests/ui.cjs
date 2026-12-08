@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  for(const [engine,browserType] of [['chromium',chromium],['webkit',webkit]]){
  const browser=await browserType.launch({headless:true});try{
  const page=await browser.newPage({viewport:{width:1280,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- let saved=JSON.stringify({app:'mi-reforma-chrome',schema:1,initialCents:2500000,adjustments:[],categories:['Electricidad','Pintura','Decoración'],expenses:[{id:'legacy',date:'2026-10-01',category:'Electricidad',concept:'Instalación existente',amountCents:500000,paidCents:200000,attachments:[{name:'legacy.pdf',original:'Original.pdf'}]}]});
+ let saved=JSON.stringify({app:'mi-reforma-chrome',schema:1,initialCents:2500000,adjustments:[],categories:['Electricidad','Pintura','Decoración'],expenses:[{id:'legacy',date:'2026-10-01',category:'Electricidad',concept:'Instalación existente',amountCents:500000,paidCents:200000,dueMonth:'2010-03',attachments:[{name:'legacy.pdf',original:'Original.pdf'}]}]});
  let rejectSave=false,uploads=[],opened=[];
  await page.exposeFunction('nativeBridge',async msg=>{
  if(msg.op==='lastFolder'||msg.op==='chooseFolder')return {name:'Prueba aislada'};
@@ -20,8 +20,28 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  await page.goto('file://'+path.resolve('web/mi_reforma.html'));
  await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));
  assert.equal(JSON.parse(saved).schema,1,'merely opening does not rewrite legacy file');
+ // Regression: WKWebView accepted free-text "Enero" but storage requires YYYY-MM.
+ // Exercise the same month/year control users see, not a programmatic ISO text fill.
  await page.click('[data-tab="planning"]');await page.click('#addPlan');
- await page.fill('#planName','Pintar vivienda');await page.selectOption('#planCat','Pintura');await page.fill('#planEstimate','1000');await page.fill('#planQuote','1200');await page.fill('#planMonth','2027-01');
+ assert.equal(await page.locator('#planMonth').evaluate(e=>e.tagName),'SELECT');
+ assert.equal(await page.inputValue('#planMonth'),'');
+ await page.fill('#planName','electricidad');await page.selectOption('#planCat','Electricidad');
+ await page.fill('#planEstimate','5500');await page.fill('#planQuote','4000');await page.fill('#planProvider','Juanjo');
+ await page.selectOption('#planMonth',{label:'Enero de 2027'});await page.click('#savePlan');
+ await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
+ let regressionPlan=JSON.parse(saved).plans[0];assert.equal(regressionPlan.dueMonth,'2027-01');assert.equal(regressionPlan.estimateCents,550000);assert.equal(regressionPlan.quoteCents,400000);
+ await page.click('[data-plan-edit]');assert.equal(await page.locator('#planMonth option:checked').textContent(),'Enero de 2027');
+ await page.selectOption('#planMonth','');await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
+ assert.equal(JSON.parse(saved).plans[0].dueMonth,'');
+ await page.click('[data-plan-delete]');await page.waitForFunction(()=>document.querySelector('#planRows').children.length===0);
+ // The expense form must preserve older scheduled dates outside the default list.
+ await page.click('[data-tab="expenses"]');await page.click('[data-edit="legacy"]');
+ assert.equal(await page.locator('#expenseDueMonth option:checked').textContent(),'Marzo de 2010');
+ await page.selectOption('#expenseDueMonth',{label:'Enero de 2027'});await page.click('#submitExpense');
+ await page.waitForFunction(()=>!document.querySelector('#expenseDialog').open);
+ assert.equal(JSON.parse(saved).expenses[0].dueMonth,'2027-01');
+ await page.click('[data-tab="planning"]');await page.click('#addPlan');
+ await page.fill('#planName','Pintar vivienda');await page.selectOption('#planCat','Pintura');await page.fill('#planEstimate','1000');await page.fill('#planQuote','1200');await page.selectOption('#planMonth',{label:'Enero de 2027'});
  await page.setInputFiles('#planFiles',{name:'oferta.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test fixture')});
  await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
  let d=JSON.parse(saved);assert.equal(d.schema,2);assert.equal(d.expenses[0].paidCents,200000);assert.equal(d.expenses[0].attachments[0].name,'legacy.pdf');assert.equal(d.plans.length,1);assert.equal(uploads.length,1);

@@ -3,6 +3,15 @@ let planEdit=null,planKept=[],paymentExpense=null;
 const options=(list,selected)=>list.map(([v,label])=>`<option value="${escape(v)}" ${v===selected?'selected':''}>${escape(label)}</option>`).join('');
 const metric=(label,value,detail='')=>`<div class="card"><small>${label}</small><div class="number">${value===null?'—':euro(value)}</div><div class="sub">${detail}</div></div>`;
 const planState=p=>{const e=data.expenses.find(e=>e.id===p.expenseId);return e?(e.paidCents===e.amountCents?'Pagado':e.paidCents>0?'Comprometido · pago parcial':'Comprometido'):p.deferred?'Aplazado':p.quoteCents!==null?'Presupuesto pendiente':'Estimado'};
+// A native <select> works in macOS WKWebView even where input[type=month]
+// falls back to unrestricted text. Stored values remain YYYY-MM.
+function setMonthPicker(id,value=''){
+ const year=new Date().getFullYear(),values=new Set();
+ for(let y=year-1;y<=year+10;y++)for(let m=1;m<=12;m++)values.add(y+'-'+String(m).padStart(2,'0'));
+ if(Planning.month(value))values.add(value);
+ const names=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+ $(id).innerHTML=options([['','Sin programar'],...[...values].sort().map(v=>[v,names[Number(v.slice(5))-1]+' de '+v.slice(0,4)])],value);
+}
 function initPlanner(){
  $('paymentView').insertAdjacentHTML('afterend','<div id="forecastOverview" class="progress-label"></div>');
  document.querySelector('main').insertAdjacentHTML('beforeend',`
@@ -18,7 +27,7 @@ function initPlanner(){
  document.body.insertAdjacentHTML('beforeend',`
  <dialog id="planDialog"><div class="dialog"><h2 id="planTitle">Nueva partida</h2><p>Planifica una compra o trabajo. Si ya lo registraste como gasto, enlázalo para evitar duplicidades.</p><form id="planForm"><div class="fields">
  <label class="field wide">Concepto *<input id="planName" required maxlength="160"></label><label class="field">Tipo<select id="planKind"><option value="trabajo">Trabajo</option><option value="compra">Compra</option></select></label><label class="field">Categoría<select id="planCat" required></select></label>
- <label class="field">Prioridad<select id="planPrio"><option value="alta">Alta · necesario</option><option value="media">Media</option><option value="opcional">Opcional · aplazable</option></select></label><label class="field">Mes previsto de pago<input id="planMonth" type="month"></label>
+ <label class="field">Prioridad<select id="planPrio"><option value="alta">Alta · necesario</option><option value="media">Media</option><option value="opcional">Opcional · aplazable</option></select></label><label class="field">Mes previsto de pago<select id="planMonth" aria-label="Mes y año previstos de pago"></select></label>
  <label class="field">Estimación total (€) *<input id="planEstimate" type="number" min="0" step=".01" required></label><label class="field">Presupuesto recibido (€)<input id="planQuote" type="number" min=".01" step=".01"></label>
  <label class="field">Proveedor<input id="planProvider" maxlength="160"></label><label class="field">Enlace al producto / oferta<input id="planLink" type="url" placeholder="https://…"></label>
  <label class="field wide">Gasto ya registrado<select id="planExistingExpense"></select></label>
@@ -57,7 +66,7 @@ function renderPlanRows(){
  document.querySelectorAll('[data-plan-delete]').forEach(b=>b.onclick=async()=>{if(confirm('¿Borrar la partida? Los adjuntos físicos se conservan.'))await change(()=>data.plans=data.plans.filter(p=>p.id!==b.dataset.planDelete),'Partida eliminada')});
  document.querySelectorAll('[data-plan-ticket]').forEach(b=>b.onclick=async()=>{try{const p=data.plans.find(p=>p.id===b.dataset.planTicket);await call('openTicket',{name:p.attachments[Number(b.dataset.index)].name})}catch(e){error(e)}});
 }
-function openPlan(id=null){if(!needFolder()||busy)return;const p=data.plans.find(p=>p.id===id);planEdit=p?.id||null;planKept=structuredClone(p?.attachments||[]);$('planForm').reset();$('planTitle').textContent=p?'Editar partida':'Nueva partida';$('planName').value=p?.title||'';$('planKind').value=p?.kind||'trabajo';$('planCat').innerHTML=options(data.categories.map(c=>[c,c]),p?.category||data.categories[0]);$('planPrio').value=p?.priority||'alta';$('planMonth').value=p?.dueMonth||'';$('planEstimate').value=p?(p.estimateCents/100).toFixed(2):'';$('planQuote').value=p?.quoteCents!=null?(p.quoteCents/100).toFixed(2):'';$('planProvider').value=p?.provider||'';$('planLink').value=p?.url||'';$('planNotes').value=p?.notes||'';
+function openPlan(id=null){if(!needFolder()||busy)return;const p=data.plans.find(p=>p.id===id);planEdit=p?.id||null;planKept=structuredClone(p?.attachments||[]);$('planForm').reset();$('planTitle').textContent=p?'Editar partida':'Nueva partida';$('planName').value=p?.title||'';$('planKind').value=p?.kind||'trabajo';$('planCat').innerHTML=options(data.categories.map(c=>[c,c]),p?.category||data.categories[0]);$('planPrio').value=p?.priority||'alta';setMonthPicker('planMonth',p?.dueMonth||'');$('planEstimate').value=p?(p.estimateCents/100).toFixed(2):'';$('planQuote').value=p?.quoteCents!=null?(p.quoteCents/100).toFixed(2):'';$('planProvider').value=p?.provider||'';$('planLink').value=p?.url||'';$('planNotes').value=p?.notes||'';
  const used=new Set(data.plans.filter(x=>x.id!==id).map(x=>x.expenseId));$('planExistingExpense').innerHTML=options([['','No: pendiente de contratar'],...data.expenses.filter(e=>!used.has(e.id)).map(e=>[e.id,e.concept+' · '+euro(e.amountCents)])],p?.expenseId||'');$('planExistingExpense').disabled=!!p?.expenseId;
  $('planQuote').disabled=!!p?.expenseId;renderPlanAttachments();$('planDialog').showModal();}
 function renderPlanAttachments(){$('planAttachments').innerHTML=planKept.map((a,i)=>`<span class="ticket">${escape(a.original||a.name)} <button type="button" class="mini" data-remove-plan-file="${i}">Quitar</button></span>`).join('');document.querySelectorAll('[data-remove-plan-file]').forEach(b=>b.onclick=()=>{planKept.splice(Number(b.dataset.removePlanFile),1);renderPlanAttachments()})}
