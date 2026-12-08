@@ -8,7 +8,8 @@ final class ReformaApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerW
     private var web: WKWebView!
     private var folder: URL?
     private let preferencesKey = "MiReforma.carpeta"
-    private let filename = "registro_reforma.json"
+    private var loadedContent: String?
+    private var didLoad = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let configuration = WKWebViewConfiguration()
@@ -164,6 +165,7 @@ final class ReformaApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerW
                 if let f = folder { panel.directoryURL = f }
                 panel.begin { result in
                     if result == .OK, let selected = panel.url {
+                        self.didLoad = false
                         self.folder = selected
                         UserDefaults.standard.set(selected.path, forKey: self.preferencesKey)
                         replyHandler(["name": selected.lastPathComponent], nil)
@@ -172,22 +174,16 @@ final class ReformaApp: NSObject, NSApplicationDelegate, WKScriptMessageHandlerW
                     }
                 }
             case "loadData":
-                let url = try activeFolder().appendingPathComponent(filename)
-                if FileManager.default.fileExists(atPath: url.path) {
-                    replyHandler(try String(contentsOf: url, encoding: .utf8), nil)
-                } else {
-                    replyHandler(NSNull(), nil)
-                }
+                let store = ReformaStore(folder: try activeFolder())
+                loadedContent = try store.load()
+                didLoad = true
+                replyHandler(loadedContent as Any? ?? NSNull(), nil)
             case "saveData":
-                guard let json = args["content"] as? String,
-                      let bytes = json.data(using: .utf8),
-                      let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
-                      object["app"] as? String == "mi-reforma-chrome",
-                      object["schema"] as? Int == 1 else {
-                    throw problem("El registro no tiene un formato válido; no se ha sobrescrito.")
+                guard didLoad, let json = args["content"] as? String else {
+                    throw problem("Carga primero la carpeta de la reforma.")
                 }
-                try json.write(to: activeFolder().appendingPathComponent(filename),
-                               atomically: true, encoding: .utf8)
+                try ReformaStore(folder: activeFolder()).save(json, expected: loadedContent)
+                loadedContent = json
                 replyHandler(true, nil)
             case "beginTicket":
                 guard let name = args["name"] as? String else { throw problem("Falta el nombre del ticket.") }
