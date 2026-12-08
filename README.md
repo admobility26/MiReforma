@@ -4,9 +4,13 @@ Aplicación **personal y local** para controlar el presupuesto de la reforma de 
 
 ## Instalar la actualización
 
-El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.1.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
+El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.1.1 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
 
 La firma es ad hoc, como en la versión anterior; no hay notarización de Apple. macOS puede pedir abrir desde Ajustes > Privacidad y seguridad > Abrir igualmente. No se utilizan artifacts de Actions.
+
+## Corrección 1.1.1
+
+El mes previsto se elige con un desplegable de mes y año (por ejemplo, «Enero de 2027»), compatible con WKWebView de macOS. Evita el error «Mes previsto no válido» al escribir solo «Enero». El formato guardado sigue siendo `YYYY-MM`; no cambia los datos ni requiere una migración nueva. También se corrige el selector del registro de gastos y se conservan meses antiguos fuera del intervalo habitual.
 
 ## Planificación y asesor
 
