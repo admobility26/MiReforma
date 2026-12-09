@@ -4,7 +4,7 @@ Aplicación **personal y local** para controlar el presupuesto de la reforma de 
 
 ## Instalar la actualización
 
-El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.1.1 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
+El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.2.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
 
 La firma es ad hoc, como en la versión anterior; no hay notarización de Apple. macOS puede pedir abrir desde Ajustes > Privacidad y seguridad > Abrir igualmente. No se utilizan artifacts de Actions.
 
@@ -17,7 +17,8 @@ El mes previsto se elige con un desplegable de mes y año (por ejemplo, «Enero 
 - **Planificación**: compras y trabajos por categoría y prioridad alta, media u opcional; estimación, oferta pendiente, proveedor, enlace, notas, mes previsto y adjuntos PDF/imagen de hasta 40 MB por archivo. Las partidas se pueden editar y aplazar.
 - **Simular**: muestra cuánto cambia el coste final y el margen si aceptas una oferta. El simulador no guarda hasta pulsar Aceptar y confirmar. La oferta sustituye la estimación de la misma partida.
 - **Aceptar**: crea un único gasto y guarda su vínculo con la partida. Si el gasto ya existía, elígelo en «Gasto ya registrado» al editar la partida: no se crea ni suma otro gasto.
-- **Pagos**: permite registrar pagos parciales fechados y corregirlos. Un pago reduce la deuda pendiente; no aumenta el coste de la reforma. El formulario antiguo de gastos sigue disponible y los nuevos pagos introducidos allí se fechan hoy. Para otra fecha, usa Pagos.
+- **Pagos y cuotas**: programa entregas iniciales, pagos intermedios y fin de obra con importe y mes (o sin mes todavía). La suma pendiente no puede superar el contrato menos lo ya pagado. Selecciona la cuota y registra solo el dinero entregado realmente, con su fecha; también puedes pagar parcialmente una cuota, cambiar su mes o corregir un pago. Quitar una cuota conserva los pagos hechos y devuelve solo el resto al saldo sin repartir.
+- **Resumen de pagos reales**: «Total pagado realmente» y el porcentaje pagado incluyen solo desembolsos registrados. «Saldo tras pagos» es presupuesto menos pagado y avisa de los compromisos pendientes; no es el dinero libre para contratar. La previsión y el margen tras reserva siguen incluyendo el coste completo.
 - **Asesor y previsión**: coste final, reserva configurable en euros, margen, escenarios optimista/realista/pesimista, recomendaciones concretas y desglose mensual. Confirma que has introducido todos los pendientes. Las partidas de importe cero o trabajos necesarios aplazados impiden mostrar una previsión completa.
 
 ### Reglas que se pueden comprobar
@@ -35,7 +36,13 @@ Margen tras reserva = margen − reserva
 
 Una oferta pendiente se guarda separadamente y **no se suma ni sustituye la estimación hasta aceptarla**. Los escenarios aplican los porcentajes configurados únicamente a las estimaciones sin contratar; los compromisos permanecen fijos. La reserva no es un gasto ni se añade dos veces. Aplazar excluye una partida del coste previsto; aplazar una partida alta/media deja la previsión incompleta.
 
-La previsión mensual asigna el saldo pendiente al mes de liquidación indicado. No divide automáticamente un contrato en futuras cuotas ni comprueba liquidez bancaria. Lo que no tiene mes aparece en «Sin programar». Los pagos antiguos solo guardaban un total, así que se conservan como «Sin fecha de pago», sin inventar fechas.
+La previsión mensual reparte cada cuota pendiente en su mes, descontando sus pagos reales. El importe del contrato que aún no se ha repartido en cuotas utiliza el mes de liquidación del gasto. No comprueba liquidez bancaria. Lo que no tiene mes aparece en «Sin programar». Los pagos antiguos solo guardaban un total, así que se conservan como «Sin fecha de pago», sin inventar fechas.
+
+Ejemplo: trabajo de 4.000 €, entrega inicial de 1.000 € y fin de obra de 3.000 €. Crear esas cuotas no suma pagos. Al registrar la entrega, el resumen muestra 1.000 € pagados y 3.000 € pendientes; la previsión mantiene 4.000 € de coste. Corregir ese pago restablece los 1.000 € pendientes de su cuota.
+
+Para usarlo: Gastos → Pagos y cuotas → añade «Entrega inicial» y «Fin de obra / trabajo». Pulsa «Registrar pago» en la cuota correspondiente, indica fecha y cantidad realmente pagada y guarda. Las cuotas se añaden sobre lo pendiente: si ya pagaste un anticipo, no lo vuelvas a introducir como cuota futura. Para gastos con cuotas, los cambios de pagos se realizan en este panel para mantener la asignación.
+
+La versión 1.2.0 conserva el formato v2 y añade campos opcionales. Los registros anteriores se abren sin cambios. Utiliza esta versión para editar gastos con cuotas; versiones anteriores no muestran ni gestionan su calendario.
 
 El asesor usa reglas deterministas: presupuesto no definido → falta presupuesto; margen tras reserva negativo → no encaja; inventario incompleto → previsión incompleta; escenario pesimista negativo → ajustado; resto → encaja con reserva. Recomienda revisar partidas opcionales y programar importes sin mes. Depende de los datos introducidos; no estima trabajos omitidos.
 
