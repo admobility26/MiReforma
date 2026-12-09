@@ -68,6 +68,22 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  // Correction can be retried after rollback, without closing the payment dialog.
  await page.click('[data-tab="expenses"]');await page.click(`[data-pay="${id}"]`);rejectSave=true;await page.click('[data-remove-payment="1"]');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Fallo de disco'));
  await page.click('[data-remove-payment="1"]');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('400'));assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);await page.click('[data-close="paymentsDialog"]');
+ // Schedule the remaining 800: deposit 200 and completion 600; no payment yet.
+ await page.click(`[data-pay="${id}"]`);
+ await page.fill('#installmentLabel','Entrega inicial');await page.fill('#installmentAmount','200');await page.selectOption('#installmentMonth',{label:'Diciembre de 2026'});await page.click('#saveInstallment');await page.waitForFunction(()=>document.querySelectorAll('[data-pay-installment]').length===1);
+ await page.fill('#installmentLabel','Fin de obra');await page.fill('#installmentAmount','600');await page.selectOption('#installmentMonth',{label:'Febrero de 2027'});await page.click('#saveInstallment');await page.waitForFunction(()=>document.querySelectorAll('[data-pay-installment]').length===2);
+ assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);assert.equal(JSON.parse(saved).expenses[1].amountCents,120000);
+ assert.match(await page.textContent('#spentView'),/2400,00\s€/);
+ const depositId=JSON.parse(saved).expenses[1].paymentSchedule[0].id;
+ await page.click(`[data-pay-installment="${depositId}"]`);await page.fill('#paymentDate','2026-12-20');await page.fill('#paymentAmount','100');
+ rejectSave=true;await page.click('#recordPayment');await page.waitForFunction(()=>document.querySelector('#paymentFeedback').textContent.includes('Fallo de disco'));assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);
+ await page.click('#recordPayment');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('500'));
+ assert.equal(JSON.parse(saved).expenses[1].paidCents,50000);assert.match(await page.textContent('#spentView'),/2500,00\s€/);
+ await page.click('[data-close="paymentsDialog"]');await page.reload();await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));
+ await page.click('[data-tab="expenses"]');await page.click(`[data-pay="${id}"]`);assert.match(await page.textContent('#installmentRows'),/Fin de obra/);assert.match(await page.textContent('#installmentRows'),/Queda 100,00/);
+ // Undo a scheduled payment restores that quota's pending balance.
+ await page.click('[data-remove-payment="1"]');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('400'));assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);
+ await page.click('[data-close="paymentsDialog"]');await page.click('[data-tab="advisor"]');assert.match(await page.textContent('#monthlyRows'),/2027-02/);
  // Reload from saved v2 must preserve balances, links and attachment references.
  await page.reload();await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));await page.click('[data-tab="advisor"]');assert.match(await page.textContent('#forecastCards'),/6200|6\.200/);
  if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-asesor.png'),fullPage:true});}
