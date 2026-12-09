@@ -11,6 +11,7 @@ function validate(d){
  if(d?.app!=='mi-reforma-chrome'||d.schema!==2||!Array.isArray(d.expenses)||!Array.isArray(d.adjustments)||!Array.isArray(d.categories)||!Array.isArray(d.plans))fail('Registro incompatible. No se ha sobrescrito.');
  if(d.initialCents!==null)money(d.initialCents,'Presupuesto');
  const ids=new Set();for(const e of d.expenses){if(typeof e.id!=='string'||!e.id||ids.has(e.id))fail('Gasto duplicado o sin identificador');ids.add(e.id);money(e.amountCents);money(e.paidCents);if(e.paidCents>e.amountCents)fail('Pagos superiores al gasto');if(!date(e.date)||typeof e.category!=='string')fail('Fecha o categoría de gasto no válida');if(e.attachments&&!Array.isArray(e.attachments))fail('Adjuntos no válidos');if(e.dueMonth&&!month(e.dueMonth))fail('Mes de pago no válido');if(e.payments){if(!Array.isArray(e.payments)||sum(e.payments.map(p=>{money(p.amountCents);if(p.date!==null&&!date(p.date))fail('Fecha de pago no válida');return p.amountCents}))!==e.paidCents)fail('El historial de pagos no coincide con lo pagado');}}
+ for(const e of d.expenses)validateSchedule(e);
  for(const a of d.adjustments)if(!Number.isSafeInteger(a.amountCents))fail('Modificación de presupuesto no válida');
  const planIds=new Set(),links=new Set();for(const p of d.plans){if(typeof p.id!=='string'||!p.id||planIds.has(p.id))fail('Partida duplicada');planIds.add(p.id);money(p.estimateCents);if(p.quoteCents!==null)money(p.quoteCents);if(!['alta','media','opcional'].includes(p.priority)||!['compra','trabajo'].includes(p.kind)||typeof p.title!=='string'||!p.title.trim()||typeof p.category!=='string')fail('Partida no válida');if(p.attachments&&!Array.isArray(p.attachments))fail('Adjuntos no válidos');if(p.dueMonth&&!month(p.dueMonth))fail('Mes previsto no válido');if(p.expenseId){if(!ids.has(p.expenseId)||links.has(p.expenseId))fail('Vínculo de partida con gasto no válido');links.add(p.expenseId);}}
  const s=d.planningSettings;if(!s)fail('Faltan los ajustes de planificación');money(s.reserveCents,'Reserva');for(const k of ['optimisticPercent','pessimisticPercent'])if(!Number.isFinite(s[k])||s[k]<0||s[k]>100)fail('Porcentaje de escenario no válido');
@@ -24,7 +25,44 @@ function migrate(input){
  return validate(d);
 }
 function ledger(e){return e.payments?structuredClone(e.payments):e.paidCents?[{id:'legacy-'+e.id,date:null,amountCents:e.paidCents,note:'Pago anterior: fecha no registrada'}]:[]}
-function addPayment(d,id,amountCents,paymentDate,paymentId){const e=d.expenses.find(e=>e.id===id);if(!e)fail('Gasto no encontrado');money(amountCents);if(!amountCents||!date(paymentDate))fail('Completa importe y fecha del pago');if(sum([e.paidCents,amountCents])>e.amountCents)fail('El pago supera el saldo pendiente');e.payments=ledger(e);if(e.payments.some(p=>p.id===paymentId))fail('Pago ya registrado');e.payments.push({id:paymentId,date:paymentDate,amountCents});e.paidCents=sum(e.payments.map(p=>p.amountCents));return e;}
+function scheduleInfo(e){
+ const payments=ledger(e),items=(e.paymentSchedule||[]).map(s=>{const paidCents=sum(payments.filter(p=>p.installmentId===s.id).map(p=>p.amountCents));return {...s,paidCents,remainingCents:s.amountCents-paidCents}});
+ const scheduledCents=sum(items.map(s=>s.remainingCents));
+ return {items,scheduledCents,unallocatedCents:e.amountCents-e.paidCents-scheduledCents};
+}
+function validateSchedule(e){
+ if(e.paymentSchedule!==undefined&&!Array.isArray(e.paymentSchedule))fail('Calendario de pagos no válido');
+ const ids=new Set();for(const s of e.paymentSchedule||[]){
+  if(typeof s.id!=='string'||!s.id||ids.has(s.id)||typeof s.label!=='string'||!s.label.trim())fail('Cuota sin nombre o duplicada');ids.add(s.id);money(s.amountCents,'Cuota');if(!s.amountCents)fail('La cuota debe ser mayor que cero');if(s.dueMonth&&!month(s.dueMonth))fail('Mes de cuota no válido');
+ }
+ const paymentIds=new Set();for(const p of ledger(e)){if(typeof p.id!=='string'||paymentIds.has(p.id))fail('Pago sin identificador o duplicado');paymentIds.add(p.id);if(p.installmentId&&!ids.has(p.installmentId))fail('El pago corresponde a una cuota inexistente');}
+ const info=scheduleInfo(e);if(info.items.some(s=>s.remainingCents<0))fail('Hay pagos que superan una cuota');if(info.unallocatedCents<0)fail('Las cuotas pendientes superan lo que queda por pagar. Revisa sus importes.');
+}
+function commitExpense(d,e,next){validate({...d,expenses:d.expenses.map(x=>x.id===e.id?next:x)});Object.assign(e,next);return e;}
+function saveInstallment(d,id,item){
+ const e=d.expenses.find(e=>e.id===id);if(!e)fail('Gasto no encontrado');
+ const items=e.paymentSchedule||[],exists=items.some(s=>s.id===item.id),entry={...item,label:String(item.label||'').trim()};
+ return commitExpense(d,e,{...e,paymentSchedule:exists?items.map(s=>s.id===item.id?entry:s):[...items,entry]});
+}
+function removeInstallment(d,id,installmentId){
+ const e=d.expenses.find(e=>e.id===id);if(!e)fail('Gasto no encontrado');
+ const payments=ledger(e).map(p=>{if(p.installmentId!==installmentId)return p;const copy={...p};delete copy.installmentId;return copy});
+ return commitExpense(d,e,{...e,payments,paymentSchedule:(e.paymentSchedule||[]).filter(s=>s.id!==installmentId)});
+}
+function addPayment(d,id,amountCents,paymentDate,paymentId,installmentId=''){
+ const e=d.expenses.find(e=>e.id===id);if(!e)fail('Gasto no encontrado');money(amountCents);if(!amountCents||!date(paymentDate))fail('Completa importe y fecha del pago');
+ if(sum([e.paidCents,amountCents])>e.amountCents)fail('El pago supera el saldo pendiente');
+ const payments=ledger(e);if(payments.some(p=>p.id===paymentId))fail('Pago ya registrado');
+ const info=scheduleInfo(e),quota=info.items.find(s=>s.id===installmentId);
+ if(installmentId&&!quota)fail('Cuota no encontrada');
+ if(amountCents>(quota?quota.remainingCents:info.unallocatedCents))fail(quota?'El pago supera el saldo de esta cuota':'Selecciona la cuota a la que corresponde este pago.');
+ const entry={id:paymentId,date:paymentDate,amountCents};if(installmentId)entry.installmentId=installmentId;payments.push(entry);
+ return commitExpense(d,e,{...e,payments,paidCents:sum(payments.map(p=>p.amountCents))});
+}
+function removePayment(d,id,paymentId){
+ const e=d.expenses.find(e=>e.id===id);if(!e)fail('Gasto no encontrado');const payments=ledger(e).filter(p=>p.id!==paymentId);
+ return commitExpense(d,e,{...e,payments,paidCents:sum(payments.map(p=>p.amountCents))});
+}
 function pending(d){return d.plans.filter(p=>!p.expenseId&&!p.deferred)}
 function totals(d){
  validate(d);const change=sum(d.adjustments.map(a=>a.amountCents)),budget=d.initialCents===null?null:sum([d.initialCents,change]);
@@ -43,7 +81,7 @@ function simulate(d,id,quoteCents){
 }
 function monthly(d){
  const rows=new Map();const get=m=>{if(!rows.has(m))rows.set(m,{month:m,paid:0,committed:0,estimated:0});return rows.get(m)};
- for(const e of d.expenses){for(const p of ledger(e))get(p.date?p.date.slice(0,7):'Sin fecha de pago').paid=sum([get(p.date?p.date.slice(0,7):'Sin fecha de pago').paid,p.amountCents]);const r=get(e.dueMonth||'Sin programar');r.committed=sum([r.committed,e.amountCents-e.paidCents]);}
+ for(const e of d.expenses){for(const p of ledger(e))get(p.date?p.date.slice(0,7):'Sin fecha de pago').paid=sum([get(p.date?p.date.slice(0,7):'Sin fecha de pago').paid,p.amountCents]);const info=scheduleInfo(e);for(const s of info.items){const r=get(s.dueMonth||'Sin programar');r.committed=sum([r.committed,s.remainingCents]);}const r=get(e.dueMonth||'Sin programar');r.committed=sum([r.committed,info.unallocatedCents]);}
  for(const p of pending(d)){const r=get(p.dueMonth||'Sin programar');r.estimated=sum([r.estimated,p.estimateCents]);}
  return [...rows.values()].filter(r=>r.paid||r.committed||r.estimated).sort((a,b)=>a.month.localeCompare(b.month));
 }
@@ -52,6 +90,6 @@ function monthly(d){
 function advice(d){const t=totals(d),missing=pending(d).filter(p=>!p.estimateCents),complete=d.planningSettings.inventoryComplete&&!missing.length&&!d.plans.some(p=>p.deferred&&!p.expenseId&&p.priority!=='opcional');
  const verdict=t.budget===null?'Falta presupuesto':t.free<0?'No encaja':!complete?'Previsión incompleta':t.stressFree<0?'Ajustado':'Encaja con reserva';
  return {verdict,complete,missing:missing.map(p=>p.title),optional:pending(d).filter(p=>p.priority==='opcional').sort((a,b)=>b.estimateCents-a.estimateCents),unscheduled:monthly(d).find(r=>r.month==='Sin programar'),...t};}
-const api={validate,migrate,settings,totals,accept,simulate,monthly,advice,ledger,addPayment,money,date,month};
+const api={validate,migrate,settings,totals,accept,simulate,monthly,advice,ledger,addPayment,removePayment,scheduleInfo,saveInstallment,removeInstallment,money,date,month};
 if(typeof module!=='undefined')module.exports=api;else root.Planning=api;
 })(globalThis);
