@@ -44,11 +44,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG='v1.1.1'
+          TAG='v1.2.0'
           DMG='dist/MiReforma-AppleSilicon.dmg'
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$DMG" --clobber
           else
-            gh release create "$TAG" "$DMG" --target "$GITHUB_SHA" --title 'Mi Reforma 1.1.1 - Selector de mes corregido' --notes 'App local para macOS 13 o superior (M1, M2, M3, M4 y M5). Corrige el error Mes previsto no válido con un selector de mes y año compatible con macOS. Conserva planificación, presupuestos y pagos. Copias automáticas antes de guardar. Datos y tickets en carpeta elegida. Firma ad hoc: macOS puede pedir Abrir igualmente. Sin artifacts de Actions.' --latest
+            gh release create "$TAG" "$DMG" --target "$GITHUB_SHA" --title 'Mi Reforma 1.2.0 - Pagos reales y cuotas' --notes 'App local para macOS 13 o superior (M1, M2, M3, M4 y M5). Entrega inicial, pagos intermedios y fin de obra. El gasto pagado refleja solo desembolsos reales y la previsión incluye lo pendiente. Copias automáticas antes de guardar. Datos y tickets en carpeta elegida. Firma ad hoc: macOS puede pedir Abrir igualmente. Sin artifacts de Actions.' --latest
           fi
           gh release view "$TAG"
