@@ -4,9 +4,23 @@ Aplicación **personal y local** para controlar el presupuesto de la reforma de 
 
 ## Instalar la actualización
 
-El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.2.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
+El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.3.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
 
 La firma es ad hoc, como en la versión anterior; no hay notarización de Apple. macOS puede pedir abrir desde Ajustes > Privacidad y seguridad > Abrir igualmente. No se utilizan artifacts de Actions.
+
+## Revisiones de importe y desviaciones (1.3.0)
+
+En **Gastos → Modificar importe**, introduce el nuevo total, la fecha y el motivo. Se actualiza el mismo gasto: no se añade otro gasto ni se modifica el dinero pagado. También se puede acceder desde Editar gasto o desde Pagos y cuotas. Si hay cuotas, puedes aplicar la diferencia a una cuota concreta (por ejemplo, fin de obra) o dejarla sin repartir, con el mes de liquidación del gasto.
+
+Cada revisión conserva el importe inicial de referencia y el historial de valores anteriores/nuevos. El asesor muestra la desviación por trabajo y acumulada, en euros y porcentaje; el registro de gastos y el CSV también incluyen referencia y desviación. La oferta inicial de una partida aceptada permanece intacta y se muestra además su total actual.
+
+Ejemplo: presupuesto 4.000 €, pagado 1.000 €. Revisar el total a 4.600 € registra +600 € (+15 %), conserva 1.000 € pagados y deja 3.600 € pendientes. La previsión sube 600 €, aunque aún no se haya pagado el sobrecoste. Un descuento posterior también queda registrado, sin cambiar la referencia inicial.
+
+Las cuotas y los pagos ya hechos limitan las reducciones: no puede rebajarse el total por debajo de lo pagado ni dejar cuotas pendientes superiores al saldo. Ajusta la cuota afectada o revisa el calendario. En gastos existentes, el formulario Editar conserva los pagos y remite a Modificar importe para revisar el total, evitando que un trabajo antes pagado se marque automáticamente como pagado por su nuevo importe.
+
+Para nuevos presupuestos aceptados, la referencia es el importe aceptado. Para gastos antiguos sin historial, la referencia es el importe registrado al iniciar su seguimiento; no se reconstruyen cambios anteriores desconocidos. La suma de desviaciones compara los mismos gastos contra sus referencias, no el dinero aportado al presupuesto general.
+
+En Reserva y escenarios puedes calcular una reserva del 10 % o 15 % del presupuesto total. El botón solo rellena el campo: revisa y guarda los ajustes. Es una elección de planificación, no una predicción de sobrecostes. La reserva no se consume ni modifica automáticamente al revisar un trabajo.
 
 ## Corrección 1.1.1
 
@@ -42,7 +56,7 @@ Ejemplo: trabajo de 4.000 €, entrega inicial de 1.000 € y fin de obra de 3.0
 
 Para usarlo: Gastos → Pagos y cuotas → añade «Entrega inicial» y «Fin de obra / trabajo». Pulsa «Registrar pago» en la cuota correspondiente, indica fecha y cantidad realmente pagada y guarda. Las cuotas se añaden sobre lo pendiente: si ya pagaste un anticipo, no lo vuelvas a introducir como cuota futura. Para gastos con cuotas, los cambios de pagos se realizan en este panel para mantener la asignación.
 
-La versión 1.2.0 conserva el formato v2 y añade campos opcionales. Los registros anteriores se abren sin cambios. Utiliza esta versión para editar gastos con cuotas; versiones anteriores no muestran ni gestionan su calendario.
+La versión 1.2.0 conserva el formato v2 y añade campos opcionales. Los registros anteriores se abren sin cambios. Utiliza la versión actual para editar gastos con cuotas e historial; versiones anteriores no muestran ni gestionan su calendario.
 
 El asesor usa reglas deterministas: presupuesto no definido → falta presupuesto; margen tras reserva negativo → no encaja; inventario incompleto → previsión incompleta; escenario pesimista negativo → ajustado; resto → encaja con reserva. Recomienda revisar partidas opcionales y programar importes sin mes. Depende de los datos introducidos; no estima trabajos omitidos.
 

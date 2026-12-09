@@ -54,7 +54,7 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  rejectSave=true;await page.fill('#paymentAmount','100');await page.click('#paymentForm button.primary');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Fallo de disco'));
  assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);
  await page.click('#paymentForm button.primary');await page.waitForFunction(()=>document.querySelector('#paymentSummary').textContent.includes('500'));assert.equal(JSON.parse(saved).expenses[1].paidCents,50000);
- await page.click('[data-close="paymentsDialog"]');await page.click('[data-tab="advisor"]');await page.fill('#reserveAmount','1500');await page.selectOption('#inventoryComplete','true');await page.click('#planningSettingsForm button');await page.waitForFunction(()=>document.querySelector('#verdict').textContent==='Encaja con reserva');
+ await page.click('[data-close="paymentsDialog"]');await page.click('[data-tab="advisor"]');await page.fill('#reserveAmount','1500');await page.selectOption('#inventoryComplete','true');await page.click('#planningSettingsForm button.primary');await page.waitForFunction(()=>document.querySelector('#verdict').textContent==='Encaja con reserva');
  assert.equal(JSON.parse(saved).planningSettings.reserveCents,150000);assert.match(await page.textContent('#monthlyRows'),/2027-01/);
  // Rename must update both legacy expenses and planned categories.
  await page.click('[data-tab="categories"]');await page.click('[data-rename="Pintura"]');await page.fill('#categoryName','Pintura y acabados');await page.click('#categoryForm button.primary');await page.waitForFunction(()=>!document.querySelector('#categoryDialog').open);d=JSON.parse(saved);assert.equal(d.plans[0].category,'Pintura y acabados');assert.equal(d.expenses[1].category,'Pintura y acabados');
@@ -87,6 +87,21 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  // Reload from saved v2 must preserve balances, links and attachment references.
  await page.reload();await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));await page.click('[data-tab="advisor"]');assert.match(await page.textContent('#forecastCards'),/6200|6\.200/);
  if(process.env.SCREENSHOT_DIR){fs.mkdirSync(process.env.SCREENSHOT_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-asesor.png'),fullPage:true});}
+ // Revise the same accepted work from 1200 to 1380 (+15%) and keep its 400 paid.
+ await page.click('[data-tab="expenses"]');await page.click(`[data-revise="${id}"]`);
+ await page.fill('#revisionAmount','1380');await page.fill('#revisionReason','Más superficie y materiales');await page.fill('#revisionDate','2026-12-22');
+ const finishId=JSON.parse(saved).expenses[1].paymentSchedule[1].id;await page.selectOption('#revisionInstallment',finishId);
+ assert.match(await page.textContent('#revisionPreview'),/15 %/);assert.match(await page.textContent('#revisionPreview'),/980,00/);
+ rejectSave=true;await page.click('#saveRevision');await page.waitForFunction(()=>document.querySelector('#revisionFeedback').textContent.includes('Fallo de disco'));assert.equal(JSON.parse(saved).expenses[1].amountCents,120000);
+ await page.click('#saveRevision');await page.waitForFunction(()=>!document.querySelector('#revisionDialog').open);
+ let revised=JSON.parse(saved).expenses[1];assert.equal(revised.amountCents,138000);assert.equal(revised.originalAmountCents,120000);assert.equal(revised.paidCents,40000);assert.equal(revised.paymentSchedule[1].amountCents,78000);assert.equal(revised.costRevisions.length,1);assert.equal(JSON.parse(saved).expenses.length,2);
+ await page.click(`[data-edit="${id}"]`);assert.equal(await page.locator('#amount').evaluate(e=>e.readOnly),true);await page.click('#submitExpense');await page.waitForFunction(()=>!document.querySelector('#expenseDialog').open);assert.equal(JSON.parse(saved).expenses[1].paidCents,40000);
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));
+ await page.click('[data-tab="advisor"]');assert.match(await page.textContent('#deviationRows'),/15 %/);
+ await page.click('[data-history]');assert.match(await page.textContent('#revisionHistory'),/Más superficie y materiales/);await page.click('[data-close="revisionDialog"]');
+ // Suggested 15% reserve only fills the field until the user saves settings.
+ await page.click('[data-reserve-percent="15"]');assert.equal(await page.inputValue('#reserveAmount'),'3750.00');assert.equal(JSON.parse(saved).planningSettings.reserveCents,150000);
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-revisiones.png'),fullPage:true});
  // The native minimum width must not cause horizontal page overflow.
  await page.setViewportSize({width:760,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
  assert.deepEqual(errors,[]);console.log(engine+': migration, PDF, quote acceptance, partial payments, failed save/retry, settings, category rename, existing expense link, reload, layout OK');
