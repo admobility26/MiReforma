@@ -90,6 +90,21 @@ function deviations(d){
  const originalCents=sum(d.expenses.map(e=>costInfo(e).originalCents)),currentCents=sum(d.expenses.map(e=>e.amountCents)),deltaCents=currentCents-originalCents;
  return {originalCents,currentCents,deltaCents,percent:originalCents?deltaCents/originalCents*100:null,items:d.expenses.filter(e=>costInfo(e).history.length)};
 }
+// A single projection of needs and expenses, with linked items shown once.
+function categoryOverview(d){
+ validate(d);const groups=new Map(),linked=new Set();
+ const group=category=>{if(!groups.has(category))groups.set(category,{category,items:[],forecastCents:0,paidCents:0,unpaidCents:0,neededCents:0});return groups.get(category)};
+ for(const c of d.categories)group(c);
+ for(const p of d.plans){const e=p.expenseId?d.expenses.find(e=>e.id===p.expenseId):null;if(e)linked.add(e.id);
+  group(e?.category||p.category).items.push({planId:p.id,expenseId:e?.id||null,title:p.title,provider:e?.provider||p.provider||'',kind:p.kind,priority:p.priority,status:e?(e.paidCents>=e.amountCents?'paid':'accepted'):p.deferred?'deferred':p.quoteCents!==null?'quoted':'planned',estimateCents:p.estimateCents,quoteCents:p.quoteCents,costCents:e?e.amountCents:p.deferred?0:p.estimateCents,paidCents:e?.paidCents||0,unpaidCents:e?e.amountCents-e.paidCents:0,attachments:p.attachments||[],dueMonth:e?.dueMonth||p.dueMonth||''});
+ }
+ for(const e of d.expenses.filter(e=>!linked.has(e.id)))group(e.category).items.push({planId:null,expenseId:e.id,title:e.concept||e.category,provider:e.provider||'',kind:'expense',priority:'media',status:e.paidCents>=e.amountCents?'paid':'accepted',estimateCents:null,quoteCents:null,costCents:e.amountCents,paidCents:e.paidCents,unpaidCents:e.amountCents-e.paidCents,attachments:[],dueMonth:e.dueMonth||''});
+ for(const g of groups.values()){
+  g.items.sort((a,b)=>({planned:0,quoted:0,accepted:1,paid:2,deferred:3}[a.status]-{planned:0,quoted:0,accepted:1,paid:2,deferred:3}[b.status])||['alta','media','opcional'].indexOf(a.priority)-['alta','media','opcional'].indexOf(b.priority)||a.title.localeCompare(b.title));
+  g.forecastCents=sum(g.items.map(x=>x.costCents));g.paidCents=sum(g.items.map(x=>x.paidCents));g.unpaidCents=sum(g.items.map(x=>x.unpaidCents));g.neededCents=sum(g.items.filter(x=>['planned','quoted'].includes(x.status)).map(x=>x.costCents));
+ }
+ return [...groups.values()];
+}
 function pending(d){return d.plans.filter(p=>!p.expenseId&&!p.deferred)}
 function totals(d){
  validate(d);const change=sum(d.adjustments.map(a=>a.amountCents)),budget=d.initialCents===null?null:sum([d.initialCents,change]);
@@ -117,6 +132,6 @@ function monthly(d){
 function advice(d){const t=totals(d),missing=pending(d).filter(p=>!p.estimateCents),complete=d.planningSettings.inventoryComplete&&!missing.length&&!d.plans.some(p=>p.deferred&&!p.expenseId&&p.priority!=='opcional');
  const verdict=t.budget===null?'Falta presupuesto':t.free<0?'No encaja':!complete?'Previsión incompleta':t.stressFree<0?'Ajustado':'Encaja con reserva';
  return {verdict,complete,missing:missing.map(p=>p.title),optional:pending(d).filter(p=>p.priority==='opcional').sort((a,b)=>b.estimateCents-a.estimateCents),unscheduled:monthly(d).find(r=>r.month==='Sin programar'),...t};}
-const api={validate,migrate,settings,totals,accept,simulate,monthly,advice,ledger,addPayment,removePayment,scheduleInfo,saveInstallment,removeInstallment,costInfo,reviseExpense,deviations,money,date,month};
+const api={validate,migrate,settings,totals,accept,simulate,monthly,advice,ledger,addPayment,removePayment,scheduleInfo,saveInstallment,removeInstallment,costInfo,reviseExpense,deviations,categoryOverview,money,date,month};
 if(typeof module!=='undefined')module.exports=api;else root.Planning=api;
 })(globalThis);

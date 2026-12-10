@@ -19,21 +19,21 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  await page.addInitScript(()=>{window.webkit={messageHandlers:{reforma:{postMessage:msg=>window.nativeBridge(msg)}}}});
  await page.goto('file://'+path.resolve('web/mi_reforma.html'));
  await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));
- assert.equal(JSON.parse(saved).schema,1,'merely opening does not rewrite legacy file');
+ assert.equal(JSON.parse(saved).schema,1,'merely opening does not rewrite legacy file');assert.equal(await page.locator('#panel-planning').evaluate(e=>e.classList.contains('active')),true);assert.equal(await page.locator('[data-need-expense=legacy]').count(),1);assert.match(await page.textContent('#categoryChart'),/5000,00/);
  // Regression: WKWebView accepted free-text "Enero" but storage requires YYYY-MM.
  // Exercise the same month/year control users see, not a programmatic ISO text fill.
  await page.click('[data-tab="planning"]');await page.click('#addPlan');
  assert.equal(await page.locator('#planMonth').evaluate(e=>e.tagName),'SELECT');
  assert.equal(await page.inputValue('#planMonth'),'');
  await page.fill('#planName','electricidad');await page.selectOption('#planCat','Electricidad');
- await page.fill('#planEstimate','5500');await page.fill('#planQuote','4000');await page.fill('#planProvider','Juanjo');
+ await page.fill('#planEstimate','5500');await page.fill('#planQuote','4000');await page.locator('#planMore summary').click();await page.fill('#planProvider','Juanjo');
  await page.selectOption('#planMonth',{label:'Enero de 2027'});await page.click('#savePlan');
  await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
  let regressionPlan=JSON.parse(saved).plans[0];assert.equal(regressionPlan.dueMonth,'2027-01');assert.equal(regressionPlan.estimateCents,550000);assert.equal(regressionPlan.quoteCents,400000);
  await page.click('[data-plan-edit]');assert.equal(await page.locator('#planMonth option:checked').textContent(),'Enero de 2027');
  await page.selectOption('#planMonth','');await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
  assert.equal(JSON.parse(saved).plans[0].dueMonth,'');
- await page.click('[data-plan-delete]');await page.waitForFunction(()=>document.querySelector('#planRows').children.length===0);
+ await page.click('[data-plan-delete]');await page.waitForFunction(()=>document.querySelectorAll('[data-need-plan]').length===0);
  // The expense form must preserve older scheduled dates outside the default list.
  await page.click('[data-tab="expenses"]');await page.click('[data-edit="legacy"]');
  assert.equal(await page.locator('#expenseDueMonth option:checked').textContent(),'Marzo de 2010');
@@ -59,7 +59,7 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  // Rename must update both legacy expenses and planned categories.
  await page.click('[data-tab="categories"]');await page.click('[data-rename="Pintura"]');await page.fill('#categoryName','Pintura y acabados');await page.click('#categoryForm button.primary');await page.waitForFunction(()=>!document.querySelector('#categoryDialog').open);d=JSON.parse(saved);assert.equal(d.plans[0].category,'Pintura y acabados');assert.equal(d.expenses[1].category,'Pintura y acabados');
  // Link a new plan to an existing expense instead of creating another charge.
- await page.click('[data-tab="planning"]');await page.click('#addPlan');await page.fill('#planName','Electricidad ya registrada');await page.fill('#planEstimate','5000');await page.selectOption('#planExistingExpense','legacy');await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);assert.equal(JSON.parse(saved).expenses.length,2);
+ await page.click('[data-tab="planning"]');await page.click('#addPlan');await page.fill('#planName','Electricidad ya registrada');await page.fill('#planEstimate','5000');await page.locator('#planMore summary').click();await page.selectOption('#planExistingExpense','legacy');await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);assert.equal(JSON.parse(saved).expenses.length,2);
  // Failed attachment save removes only the newly uploaded file and preserves the dialog.
  await page.click('#addPlan');await page.fill('#planName','Oferta que no se pudo guardar');await page.fill('#planEstimate','100');
  await page.setInputFiles('#planFiles',{name:'fallo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4 test fixture')});
@@ -102,9 +102,27 @@ const assert=require('node:assert/strict');const path=require('node:path');const
  // Suggested 15% reserve only fills the field until the user saves settings.
  await page.click('[data-reserve-percent="15"]');assert.equal(await page.inputValue('#reserveAmount'),'3750.00');assert.equal(JSON.parse(saved).planningSettings.reserveCents,150000);
  if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-revisiones.png'),fullPage:true});
+ // Category-first planning, priorities, filters, atomic paid acceptance and chart reconciliation.
+ await page.click('[data-tab="planning"]');assert.equal(await page.locator('[data-need-expense="legacy"]').count(),1,'linked expense appears only once');
+ await page.locator('[data-category-group="Decoración"] > summary').click();await page.click('[data-add-category="Decoración"]');assert.equal(await page.inputValue('#planCat'),'Decoración');
+ await page.fill('#planName','Sofá');await page.selectOption('#planKind','compra');await page.fill('#planEstimate','1000');await page.fill('#planQuote','800');await page.click('#savePlan');await page.waitForFunction(()=>!document.querySelector('#planDialog').open);
+ const sofaId=JSON.parse(saved).plans.at(-1).id;
+ // A previously empty category remains accessible after adding its first need.
+ assert.equal(await page.locator(`[data-need-plan="${sofaId}"]`).isVisible(),true);
+ const beforePriority=await page.textContent('#remainingView');await page.selectOption(`[data-need-priority="${sofaId}"]`,'opcional');await page.waitForFunction(()=>document.querySelector('[data-need-priority]').value==='opcional');assert.equal(await page.textContent('#remainingView'),beforePriority);
+ await page.locator('.category-chart>summary').click();await page.selectOption('#chartMode','forecast');assert.match(await page.textContent('#chartSummary'),/7380,00/);await page.selectOption('#chartMode','committed');assert.match(await page.textContent('#chartSummary'),/6380,00/);
+ await page.click('[data-board-state="accepted"]');assert.equal(await page.locator('[data-need-plan="'+sofaId+'"]').count(),0);assert.equal(await page.locator('[data-need-expense]').count(),2);assert.equal(await page.textContent('#remainingView'),beforePriority);
+ await page.selectOption('#planStatus','');await page.click(`[data-simulate="${sofaId}"]`);await page.check('#acceptPaid');await page.fill('#acceptPaymentDate','2026-12-24');
+ rejectSave=true;await page.click('#acceptQuote');await page.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Fallo de disco'));assert.equal(JSON.parse(saved).expenses.length,2);assert.match(await page.textContent('#acceptFeedback'),/Fallo de disco/);assert.equal(await page.locator('#simulationDialog').evaluate(e=>e.open),true);
+ await page.click('#acceptQuote');await page.waitForFunction(()=>!document.querySelector('#simulationDialog').open);const sofa=JSON.parse(saved).expenses.at(-1);assert.equal(sofa.amountCents,80000);assert.equal(sofa.paidCents,80000);assert.equal(sofa.payments.length,1);
+ assert.match(await page.textContent('#categoryChart'),/800,00/);assert.match(await page.textContent('#chartSummary'),/7180,00/);assert.match(await page.textContent('#remainingView'),/16.320,00/);
+ await page.selectOption('#chartMode','paid');assert.match(await page.textContent('#chartSummary'),/3200,00/);await page.selectOption('#chartMode','committed');
+ assert.match(await page.textContent('#commitmentNote'),/980,00|3980,00/);assert.match(await page.textContent('#commitmentNote'),/cuotas/);
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#folderLabel').textContent.includes('Prueba aislada'));assert.equal(await page.locator('[data-need-expense]').count(),3);
+ if(process.env.SCREENSHOT_DIR){await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-categorias.png'),fullPage:true});await page.locator('.category-chart>summary').click();await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-grafica.png'),fullPage:true});await page.locator('.category-chart>summary').click();}
  // The native minimum width must not cause horizontal page overflow.
  await page.setViewportSize({width:760,height:700});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
- assert.deepEqual(errors,[]);console.log(engine+': migration, PDF, quote acceptance, partial payments, failed save/retry, settings, category rename, existing expense link, reload, layout OK');
+ if(process.env.SCREENSHOT_DIR)await page.screenshot({path:path.join(process.env.SCREENSHOT_DIR,engine+'-categorias-estrecho.png'),fullPage:true});assert.deepEqual(errors,[]);console.log(engine+': migration, PDF, quote acceptance, partial payments, failed save/retry, settings, category rename, existing expense link, reload, layout OK');
  }finally{await browser.close()}
  }
 })().catch(e=>{console.error(e);process.exitCode=1});
