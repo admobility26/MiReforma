@@ -4,9 +4,23 @@ Aplicación **personal y local** para controlar el presupuesto de la reforma de 
 
 ## Instalar la actualización
 
-El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.3.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
+El flujo existente de GitHub Actions compila `MiReforma-AppleSilicon.dmg` y lo publica en [Releases](https://github.com/admobility26/MiReforma/releases). Versión 1.4.0 para macOS 13 o posterior, Apple Silicon. Cierra la versión anterior, sustituye la aplicación y abre la misma carpeta de reforma. No borres esa carpeta ni `tickets/`.
 
 La firma es ad hoc, como en la versión anterior; no hay notarización de Apple. macOS puede pedir abrir desde Ajustes > Privacidad y seguridad > Abrir igualmente. No se utilizan artifacts de Actions.
+
+## Categorías, compromisos y gráfica (1.4.0)
+
+La pantalla de inicio es **Mi reforma por categorías**. Abre Electricidad, Pintura, Decoración o cualquier otra categoría y pulsa **Añadir en…**. Introduce lo que necesitas y su coste aproximado; proveedor, adjuntos y vínculo a un gasto anterior están en «Proveedor, adjuntos y otros detalles».
+
+Cada categoría reúne necesidades y gastos existentes, sin repetir los gastos vinculados. Se distinguen lo que falta, los presupuestos recibidos, lo aceptado pendiente de pago, lo pagado y lo aplazado. La prioridad se cambia directamente en la tarjeta: Imprescindible, Importante o Puede esperar. Cambiarla ordena la lista; solo Aplazar excluye el coste.
+
+**Comprar / aceptar** permite revisar el precio y su efecto en el presupuesto antes de pulsar **Aceptar y añadir a Gastos**. Se sustituye la estimación por el importe aceptado. Si ya lo has pagado completo, marca la casilla e indica fecha; aceptación y pago se guardan juntos. Para anticipos o mensualidades, acepta sin marcarla y abre **Pagos y cuotas**. Cada tarjeta aceptada muestra coste total, pagado y lo que queda por pagar; desde ella puedes gestionar cuotas o modificar el importe.
+
+**Te quedaría disponible** descuenta todo lo aceptado (incluidas las mensualidades aún no pagadas), las necesidades activas y la reserva. Se mantiene visible al desplazarte. No representa el saldo bancario. El importe pagado se muestra por separado: pagar una cuota no vuelve a descontarla ni aumenta lo disponible.
+
+La gráfica **¿En qué categorías gasto más?** ordena las categorías de mayor a menor. Puedes comparar el gasto aceptado (pagado + pendiente), la previsión completa (añade necesidades) o solo lo pagado. Barras, importes, porcentajes y etiquetas distinguen las tres partes. La gráfica y los totales siempre incluyen toda la reforma; los filtros solo reducen la lista inferior.
+
+No cambia el formato de datos ni reescribe el archivo al abrir. Se conservan las copias automáticas, el historial de importes, las cuotas y los adjuntos de las versiones anteriores.
 
 ## Revisiones de importe y desviaciones (1.3.0)
 
@@ -28,11 +42,11 @@ El mes previsto se elige con un desplegable de mes y año (por ejemplo, «Enero 
 
 ## Planificación y asesor
 
-- **Planificación**: compras y trabajos por categoría y prioridad alta, media u opcional; estimación, oferta pendiente, proveedor, enlace, notas, mes previsto y adjuntos PDF/imagen de hasta 40 MB por archivo. Las partidas se pueden editar y aplazar.
-- **Simular**: muestra cuánto cambia el coste final y el margen si aceptas una oferta. El simulador no guarda hasta pulsar Aceptar y confirmar. La oferta sustituye la estimación de la misma partida.
+- **Mi reforma por categorías**: compras y trabajos por categoría y prioridad Imprescindible, Importante o Puede esperar; estimación, oferta pendiente, proveedor, enlace, notas, mes previsto y adjuntos PDF/imagen de hasta 40 MB por archivo. Las partidas se pueden editar y aplazar.
+- **Comprar / aceptar**: muestra cuánto cambia el coste final y el margen si aceptas una oferta. No guarda hasta pulsar Aceptar y añadir a Gastos. La oferta sustituye la estimación de la misma partida.
 - **Aceptar**: crea un único gasto y guarda su vínculo con la partida. Si el gasto ya existía, elígelo en «Gasto ya registrado» al editar la partida: no se crea ni suma otro gasto.
 - **Pagos y cuotas**: programa entregas iniciales, pagos intermedios y fin de obra con importe y mes (o sin mes todavía). La suma pendiente no puede superar el contrato menos lo ya pagado. Selecciona la cuota y registra solo el dinero entregado realmente, con su fecha; también puedes pagar parcialmente una cuota, cambiar su mes o corregir un pago. Quitar una cuota conserva los pagos hechos y devuelve solo el resto al saldo sin repartir.
-- **Resumen de pagos reales**: «Total pagado realmente» y el porcentaje pagado incluyen solo desembolsos registrados. «Saldo tras pagos» es presupuesto menos pagado y avisa de los compromisos pendientes; no es el dinero libre para contratar. La previsión y el margen tras reserva siguen incluyendo el coste completo.
+- **Resumen**: Pagado realmente incluye solo desembolsos registrados. Te quedaría disponible es presupuesto menos coste final previsto y reserva: incluye todas las cuotas pendientes, sin volver a sumarlas.
 - **Asesor y previsión**: coste final, reserva configurable en euros, margen, escenarios optimista/realista/pesimista, recomendaciones concretas y desglose mensual. Confirma que has introducido todos los pendientes. Las partidas de importe cero o trabajos necesarios aplazados impiden mostrar una previsión completa.
 
 ### Reglas que se pueden comprobar
